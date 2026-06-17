@@ -1,0 +1,39 @@
+{
+  "output": {
+    "filePath": "repomix-output.xml",
+    "style": "xml",
+    "headerText": "aha-marketing-dashboard — Marketing campaign optimization dashboard for AHA Automotive NexCruise. Stack: React + Vite (UI), Hono + Node (API), SQLite via Drizzle. Data sources: Meta Ads API, NeoDove CRM webhooks, GA4 (ga4_daily), NexCruise Website Events API (website_events_daily, per-site: aha.store + ahacaros.com). 21/28 funnel stages live. Key routes: /api/path/dropoff?site=, /api/track/event, /api/funnel, /api/campaigns. See docs/architecture.md for full system map.",
+    "instructionFilePath": "",
+    "removeComments": false,
+    "removeEmptyLines": false,
+    "showLineNumbers": false,
+    "copyToClipboard": false,
+    "includeEmptyDirectories": false
+  },
+  "include": [
+    "src/**/*",
+    "docs/**/*",
+    "hydration.md",
+    "drizzle.config.ts",
+    "tsconfig.json",
+    "tsconfig.server.json",
+    "tailwind.config.ts",
+    "package.json"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "node_modules/**",
+      "dist/**",
+      "data/**",
+      ".env",
+      "*.db",
+      "*.lock",
+      "repomix-output.xml"
+    ]
+  },
+  "security": {
+    "enableSecurityCheck": true
+  }
+}

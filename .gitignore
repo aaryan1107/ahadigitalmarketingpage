@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/dashboard.db
+.env
+*.db-journal
+data/*.db-shm
+data/*.db-wal
+data/*.backup-*.sqlite
+repomix-output.xml

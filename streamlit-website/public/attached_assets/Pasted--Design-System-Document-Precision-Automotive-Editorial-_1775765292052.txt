@@ -1,0 +1,93 @@
+# Design System Document: Precision Automotive Editorial
+ 
+## 1. Overview & Creative North Star
+**Creative North Star: "The Engineering Atelier"**
+ 
+This design system moves away from the generic "tech startup" aesthetic and leans into the world of high-end automotive engineering and luxury lifestyle. For the Indian car owner, the vehicle is more than transport; it is a prized asset. Our interface must reflect the same level of precision as the hardware it represents.
+ 
+The system breaks the "template" look through **Intentional Asymmetry**. We move beyond the centered grid to an editorial layout where text and imagery overlap, utilizing high-contrast typography scales and layered surfaces to create a sense of tactile depth. It is not just an interface; it is a digital cockpit.
+ 
+---
+ 
+## 2. Colors
+Our palette is rooted in the "A" logo’s technical teal and the safety-inspired orange of the packaging, set against a sophisticated, non-pure black charcoal.
+ 
+### Color Tokens (Material Design 3 Mapping)
+*   **Primary (Teal):** `#ffb77d` (Surface Tint / Accents) | **Secondary (Teal Core):** `#77d6d2`
+*   **CTA / Action (Orange):** `primary: #ffb77d` | `on_primary: #4d2600`
+*   **Background (Dark Neutral):** `#121416`
+*   **Surface (Warm Off-White):** `#e2e2e5` (Used for light-mode sections/high-contrast editorial panels).
+ 
+### The "No-Line" Rule
+To maintain a premium feel, **1px solid borders are strictly prohibited for sectioning.** Boundaries must be defined solely through background color shifts or tonal transitions.
+*   *Implementation:* Use `surface-container-low` for the main body and `surface-container-high` for nested content. The eye should perceive the change in depth, not a "box."
+ 
+### Surface Hierarchy & Nesting
+Treat the UI as physical layers.
+*   **Level 0 (Base):** `surface` (`#121416`)
+*   **Level 1 (Sections):** `surface_container_low` (`#1a1c1e`)
+*   **Level 2 (Cards):** `surface_container_highest` (`#333537`)
+ 
+### The "Glass & Gradient" Rule
+Floating elements (Sticky headers, tooltips) must utilize **Glassmorphism**:
+*   *Specs:* `surface_variant` at 60% opacity with a `24px` backdrop-blur. 
+*   *Signature Gradients:* Use a subtle linear gradient on CTAs (Orange to Deep Orange) to provide "visual soul"—mimicking the metallic sheen of automotive paint.
+ 
+---
+ 
+## 3. Typography
+We use **Saira** for its technical, condensed, and authoritative presence. It mimics the instrumentation found on a modern dashboard.
+ 
+| Role | Font | Size (px) | Weight | Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **Display-LG** | Saira | 56px | 700 (Bold) | Hero headlines (Single continuous scroll) |
+| **Headline-MD** | Saira | 28px | 600 (Semi) | Section headers |
+| **Title-MD** | Saira | 18px | 500 (Medium) | Card titles, Accordion headers |
+| **Body-LG** | Saira | 16px | 400 (Regular) | Product descriptions |
+| **Label-MD** | Saira | 12px | 600 (Semi) | Trust badges, micro-copy |
+ 
+**Editorial Note:** Use tight tracking (-2%) on Display styles to enhance the "engineered" feel.
+ 
+---
+ 
+## 4. Elevation & Depth
+Depth is achieved through **Tonal Layering** rather than structural lines.
+ 
+*   **The Layering Principle:** Place a `surface-container-lowest` card on a `surface-container-low` section. This creates a soft, natural lift that feels integrated into the hardware environment.
+*   **Ambient Shadows:** For floating action buttons or modal elements, use an extra-diffused shadow: `0px 20px 40px rgba(0, 0, 0, 0.25)`. Never use pure black shadows; always tint the shadow with 5% of the `secondary` (Teal) color to mimic natural light refraction.
+*   **The "Ghost Border" Fallback:** If a border is required for accessibility, use the `outline-variant` token at **15% opacity**. High-contrast, 100% opaque borders are forbidden.
+ 
+---
+ 
+## 5. Components
+ 
+### Pill-Shaped Buttons
+The "Pill" represents the ergonomic curves of an automotive gear shift.
+*   **Primary (CTA):** Background: Orange (`primary`). Text: Dark Charcoal (`on_primary`). No border. High-gloss gradient overlay.
+*   **Secondary:** Background: Transparent. Border: `secondary_fixed` at 20% opacity. Text: Teal (`secondary`). 
+ 
+### Cards & Lists
+*   **Constraint:** No divider lines.
+*   **Separation:** Use 32px vertical whitespace or a shift from `surface-container-low` to `surface-container-highest`.
+*   **Edge Treatment:** Use the `lg` roundedness scale (`2rem` / 32px) for cards to match the friendly yet confident brand vibe.
+ 
+### Accordion Items
+*   **Visual State:** Unexpanded items use `surface_container_low`. On expansion, the item shifts to `surface_container_high` and gains a subtle Teal glow (`secondary_container`) on the left edge.
+ 
+### Trust Badges
+*   **Layout:** Circular or pill containers using `surface_bright` with a semi-transparent `secondary` icon. These should feel like "stamps of quality" on an engineering blueprint.
+ 
+---
+ 
+## 6. Do's and Don'ts
+ 
+### Do
+*   **DO** use the generous 64px section spacing to allow the "engineered" typography to breathe.
+*   **DO** overlap elements (e.g., an image of the device slightly bleeding over a section break) to create an editorial, high-end feel.
+*   **DO** use the sticky 56px header as a glassmorphic element that "mists" the content as it scrolls underneath.
+ 
+### Don't
+*   **DON'T** use 1px solid dividers between list items; use white space or subtle tonal shifts.
+*   **DON'T** use pure white backgrounds. Use the warm off-white (`e2e2e5`) to reduce eye strain and feel more "bespoke."
+*   **DON'T** use standard "Material Design" blue for links. Every interaction must be Teal or Orange.
+*   **DON'T** center-align everything. Use the power of the left margin to create a strong vertical axis, reminiscent of a technical manual.

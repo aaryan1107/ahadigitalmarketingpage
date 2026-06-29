@@ -119,15 +119,17 @@ function upsertFreshness(
 ): SourceFreshnessRecord {
   const current = readFreshnessRow(source);
   const updatedAt = new Date().toISOString();
+  const hasUpdate = (key: keyof typeof updates) => Object.prototype.hasOwnProperty.call(updates, key);
+
   const row = {
     source,
-    lastAttemptedAt: updates.lastAttemptedAt ?? current?.last_attempted_at ?? null,
-    lastSucceededAt: updates.lastSucceededAt ?? current?.last_succeeded_at ?? null,
-    status: updates.status ?? current?.status ?? null,
-    lastErrorSummary: updates.lastErrorSummary ?? current?.last_error_summary ?? null,
-    lastRowCountsJson: updates.lastRowCountsJson ?? current?.last_row_counts_json ?? null,
-    lastRangeSince: updates.lastRangeSince ?? current?.last_range_since ?? null,
-    lastRangeUntil: updates.lastRangeUntil ?? current?.last_range_until ?? null,
+    lastAttemptedAt: hasUpdate('lastAttemptedAt') ? updates.lastAttemptedAt ?? null : current?.last_attempted_at ?? null,
+    lastSucceededAt: hasUpdate('lastSucceededAt') ? updates.lastSucceededAt ?? null : current?.last_succeeded_at ?? null,
+    status: hasUpdate('status') ? updates.status ?? null : current?.status ?? null,
+    lastErrorSummary: hasUpdate('lastErrorSummary') ? updates.lastErrorSummary ?? null : current?.last_error_summary ?? null,
+    lastRowCountsJson: hasUpdate('lastRowCountsJson') ? updates.lastRowCountsJson ?? null : current?.last_row_counts_json ?? null,
+    lastRangeSince: hasUpdate('lastRangeSince') ? updates.lastRangeSince ?? null : current?.last_range_since ?? null,
+    lastRangeUntil: hasUpdate('lastRangeUntil') ? updates.lastRangeUntil ?? null : current?.last_range_until ?? null,
     updatedAt,
   };
 

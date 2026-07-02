@@ -30,7 +30,7 @@ export const trackRoutes = new Hono();
  *   properties     - arbitrary key/value object (optional)
  */
 const TRACKER_SNIPPET = (apiKey: string) => `(function(){
-  var AHA_TRACK_URL = 'https://dashboard.ahaautomotive.in/api/track/event';
+  var AHA_TRACK_URL = 'https://ahadigitalmarketingpage.onrender.com/api/track/event';
   var AHA_TRACK_KEY = '${apiKey}';
   var SESSION_KEY = 'aha_sid';
   function getSession(){var s=sessionStorage.getItem(SESSION_KEY);if(!s){s=([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,function(c){return(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)});sessionStorage.setItem(SESSION_KEY,s);}return s;}

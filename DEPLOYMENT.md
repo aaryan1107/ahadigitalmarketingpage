@@ -15,6 +15,7 @@ For Cloudflare, there are two paths:
 1. **Cloudflare Pages UI-only**
    - Build command: `npm run build`
    - Output directory: `dist/ui`
+   - Optional env var: `VITE_API_BASE_URL=https://YOUR-LIVE-API-DOMAIN`
    - Result: the dashboard shell loads, but `/api/*` must point to a separate live backend.
 
 2. **Full Cloudflare-native dashboard**
@@ -43,6 +44,12 @@ Cloudflare Pages alone is not enough for the full dashboard because the backend 
 NODE_ENV=production
 META_ACCESS_TOKEN=...
 META_AD_ACCOUNT_ID=act_36261679483480515
+```
+
+If the React UI is hosted separately from the API, set this on the React/Pages deployment:
+
+```env
+VITE_API_BASE_URL=https://YOUR-LIVE-API-DOMAIN
 ```
 
 ## Optional environment

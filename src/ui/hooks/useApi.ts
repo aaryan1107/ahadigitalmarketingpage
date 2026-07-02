@@ -1,9 +1,30 @@
 import { useQuery } from '@tanstack/react-query';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 async function fetchApi<T>(path: string): Promise<T> {
-  const res = await fetch(path);
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
+  const res = await fetch(apiUrl(path));
+  const contentType = res.headers.get('content-type') || '';
+  const bodyText = await res.text();
+
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status}${bodyText ? ` - ${bodyText.slice(0, 160)}` : ''}`);
+  }
+
+  if (!contentType.includes('application/json')) {
+    const looksLikeHtml = bodyText.trimStart().startsWith('<!DOCTYPE') || bodyText.trimStart().startsWith('<html');
+    throw new Error(
+      looksLikeHtml
+        ? 'Dashboard API is not connected. /api returned the website HTML instead of JSON. Set VITE_API_BASE_URL to the live backend, or deploy the Node API with the dashboard.'
+        : `Expected JSON from API but received ${contentType || 'unknown content type'}.`
+    );
+  }
+
+  return JSON.parse(bodyText);
 }
 
 export function useOverview(range: string) {

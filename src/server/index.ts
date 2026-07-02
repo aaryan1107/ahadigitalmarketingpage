@@ -1,4 +1,5 @@
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { ensureRuntimeSchema } from './db/bootstrap.js';
@@ -48,6 +49,11 @@ app.route('/api/track', trackRoutes);
 app.route('/api/attribution', attributionRoutes);
 app.route('/api/analytics', analyticsRoutes);
 app.route('/api/sanity', sanityRoutes);
+
+// Production: serve the built React dashboard from the same Node service as the API.
+// Vite dev still handles the UI locally via npm run dev:ui.
+app.use('/assets/*', serveStatic({ root: './dist/ui' }));
+app.get('*', serveStatic({ path: './dist/ui/index.html' }));
 
 const port = parseInt(process.env.PORT || '3200');
 console.log(`Aha Marketing Dashboard API starting on port ${port}...`);

@@ -7,6 +7,7 @@
     "dev": "concurrently \"npm run dev:api\" \"npm run dev:ui\"",
     "dev:api": "tsx watch src/server/index.ts",
     "dev:ui": "vite",
+    "start": "node dist/server/index.js",
     "build": "vite build && tsc -p tsconfig.server.json",
     "seed": "tsx scripts/seed.ts",
     "db:generate": "drizzle-kit generate",

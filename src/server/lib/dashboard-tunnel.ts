@@ -12,6 +12,8 @@ function getTunnelName(): string {
 }
 
 function getAutostartEnabled(): boolean {
+  if (process.env.CLOUDFLARED_TUNNEL_AUTOSTART === '1') return true;
+  if (process.env.NODE_ENV === 'production') return false;
   return process.env.CLOUDFLARED_TUNNEL_AUTOSTART !== '0';
 }
 

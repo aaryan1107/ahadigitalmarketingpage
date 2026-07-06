@@ -2,7 +2,7 @@ import { db } from '../db/connection.js';
 import { metaCampaigns, metaAdsets, metaDailyStats } from '../db/schema.js';
 import { classifyMetaCampaign } from '../lib/swimlane-classifier.js';
 import { formatDate, nowIST } from '../lib/date-utils.js';
-const META_API_VERSION = 'v21.0';
+const META_API_VERSION = 'v25.0';
 const BASE_URL = `https://graph.facebook.com/${META_API_VERSION}`;
 
 function getToken(): string {
@@ -61,6 +61,12 @@ async function fetchAllPages<T extends Record<string, unknown>>(endpoint: string
   return results;
 }
 
+function logMetaRequest(label: string, url: URL): void {
+  const safeUrl = new URL(url.toString());
+  safeUrl.searchParams.delete('access_token');
+  console.log(`[meta] ${label}: ${safeUrl.toString()}`);
+}
+
 export async function syncMetaCampaigns(): Promise<number> {
   const accountId = getAccountId();
   const data = await fetchAllPages<{
@@ -74,7 +80,6 @@ export async function syncMetaCampaigns(): Promise<number> {
     created_time?: string;
   }>(`${accountId}/campaigns`, {
     fields: 'id,name,status,effective_status,objective,daily_budget,lifetime_budget,created_time,start_time,stop_time',
-    filtering: JSON.stringify([{ field: 'effective_status', operator: 'IN', value: ['ACTIVE'] }]),
     limit: '100',
   });
 
@@ -173,43 +178,58 @@ export async function syncMetaInsights(
   since: string,
   until: string
 ): Promise<number> {
-  const accountId = getAccountId();
-  const fields = [
-    'campaign_id', 'campaign_name',
-    'adset_id', 'adset_name',
-    'ad_id', 'ad_name',
-    'spend', 'impressions', 'reach', 'clicks',
-    'ctr', 'cpc', 'cpm', 'frequency',
-    'actions',
-    'video_thruplay_watched_actions',
-  ].join(',');
+  if (level !== 'campaign') {
+    console.log(`[meta] skipping ${level} insights; campaign-level sync is the supported production path`);
+    return 0;
+  }
 
-  const data = await fetchAllPages<{
+  const accountId = getAccountId();
+  const fields = 'campaign_id,campaign_name,spend,impressions,clicks,actions,date_start,date_stop';
+
+  const firstUrl = new URL(`${BASE_URL}/${accountId}/insights`);
+  firstUrl.searchParams.set('access_token', getToken());
+  firstUrl.searchParams.set('fields', fields);
+  firstUrl.searchParams.set('level', 'campaign');
+  firstUrl.searchParams.set('time_range', JSON.stringify({ since, until }));
+  firstUrl.searchParams.set('limit', '500');
+  logMetaRequest('campaign insights request', firstUrl);
+
+  const data: Array<{
     campaign_id: string;
     campaign_name?: string;
-    adset_id?: string;
-    adset_name?: string;
-    ad_id?: string;
-    ad_name?: string;
     date_start: string;
+    date_stop?: string;
     spend?: string;
     impressions?: string;
-    reach?: string;
     clicks?: string;
-    ctr?: string;
-    cpc?: string;
-    cpm?: string;
-    frequency?: string;
     actions?: Array<{ action_type?: string; value?: string }>;
-    video_thruplay_watched_actions?: Array<{ value?: string }>;
-  }>(`${accountId}/insights`, {
-    level,
-    fields,
-    time_range: JSON.stringify({ since, until }),
-    time_increment: '1',
-    filtering: JSON.stringify([{ field: 'campaign.effective_status', operator: 'IN', value: ['ACTIVE'] }]),
-    limit: '500',
-  });
+  }> = [];
+
+  let nextUrl: string | null = firstUrl.toString();
+  while (nextUrl) {
+    const res = await fetch(nextUrl);
+    if (!res.ok) {
+      const body = await res.text();
+      console.error(`[meta] campaign insights failed ${res.status}: ${body}`);
+      throw new Error(`Meta API error ${res.status}: ${body}`);
+    }
+    const json = await res.json() as MetaPagedResponse<Record<string, unknown>>;
+    data.push(...((json.data || []) as typeof data));
+    nextUrl = json.paging?.next || null;
+  }
+
+  const totals = data.reduce(
+    (acc, row) => {
+      acc.spend += parseFloatSafe(row.spend);
+      acc.impressions += parseIntSafe(row.impressions);
+      acc.clicks += parseIntSafe(row.clicks);
+      return acc;
+    },
+    { spend: 0, impressions: 0, clicks: 0 },
+  );
+  console.log(
+    `[meta] campaign insights rows=${data.length} totals spend=${totals.spend.toFixed(2)} impressions=${totals.impressions} clicks=${totals.clicks}`,
+  );
 
   const now = new Date().toISOString();
   let count = 0;
@@ -219,29 +239,27 @@ export async function syncMetaInsights(
       extractActionValue(row.actions, 'onsite_conversion.lead_grouped');
     const messagingConvos = extractActionValue(row.actions, 'onsite_conversion.messaging_conversation_started_7d');
     const linkClicks = extractActionValue(row.actions, 'link_click');
-    const videoViews = row.video_thruplay_watched_actions?.[0]?.value
-      ? parseInt(row.video_thruplay_watched_actions[0].value) : 0;
 
     await db.insert(metaDailyStats).values({
       campaignId: row.campaign_id,
       campaignName: row.campaign_name,
-      adsetId: row.adset_id || '',
-      adsetName: row.adset_name || null,
-      adId: row.ad_id || '',
-      adName: row.ad_name || null,
-      date: row.date_start,
+      adsetId: '',
+      adsetName: null,
+      adId: '',
+      adName: null,
+      date: row.date_stop || row.date_start,
       spend: parseFloatSafe(row.spend),
       impressions: parseIntSafe(row.impressions),
-      reach: parseIntSafe(row.reach),
+      reach: 0,
       clicks: parseIntSafe(row.clicks),
       linkClicks,
-      ctr: parseFloatSafe(row.ctr),
-      cpc: parseFloatSafe(row.cpc),
-      cpm: parseFloatSafe(row.cpm),
+      ctr: 0,
+      cpc: 0,
+      cpm: 0,
       leads,
       messagingConversations: messagingConvos,
-      videoViews,
-      frequency: parseFloatSafe(row.frequency),
+      videoViews: 0,
+      frequency: 0,
       actionsJson: row.actions ? JSON.stringify(row.actions) : null,
       level,
       fetchedAt: now,
@@ -250,16 +268,16 @@ export async function syncMetaInsights(
       set: {
         spend: parseFloatSafe(row.spend),
         impressions: parseIntSafe(row.impressions),
-        reach: parseIntSafe(row.reach),
+        reach: 0,
         clicks: parseIntSafe(row.clicks),
         linkClicks,
-        ctr: parseFloatSafe(row.ctr),
-        cpc: parseFloatSafe(row.cpc),
-        cpm: parseFloatSafe(row.cpm),
+        ctr: 0,
+        cpc: 0,
+        cpm: 0,
         leads,
         messagingConversations: messagingConvos,
-        videoViews,
-        frequency: parseFloatSafe(row.frequency),
+        videoViews: 0,
+        frequency: 0,
         actionsJson: row.actions ? JSON.stringify(row.actions) : null,
         fetchedAt: now,
       },
@@ -281,9 +299,12 @@ export async function refreshMetaData(since?: string, until?: string): Promise<{
   const u = until || formatDate(now);
 
   const campaigns = await syncMetaCampaigns();
-  const adsets = await syncMetaAdsets();
+  // Adset reads are not required for the overview KPIs and have triggered
+  // transient Meta API failures in production. Keep this first-pass sync aligned
+  // with the manually verified campaign-level insights request.
+  const adsets = 0;
   const campaignInsights = await syncMetaInsights('campaign', s, u);
-  const adsetInsights = await syncMetaInsights('adset', s, u);
+  const adsetInsights = 0;
 
   return { campaigns, adsets, campaignInsights, adsetInsights };
 }

@@ -165,6 +165,17 @@ function extractActionValue(actions: Array<{ action_type?: string; value?: strin
   return action?.value ? parseInt(action.value) || 0 : 0;
 }
 
+function extractFirstActionValue(
+  actions: Array<{ action_type?: string; value?: string }> | undefined,
+  actionTypes: string[],
+): number {
+  for (const actionType of actionTypes) {
+    const value = extractActionValue(actions, actionType);
+    if (value > 0) return value;
+  }
+  return 0;
+}
+
 function parseIntSafe(value: string | undefined): number {
   return value ? parseInt(value) || 0 : 0;
 }
@@ -236,8 +247,13 @@ export async function syncMetaInsights(
 
   for (const row of data) {
     const leads = extractActionValue(row.actions, 'lead') +
-      extractActionValue(row.actions, 'onsite_conversion.lead_grouped');
-    const messagingConvos = extractActionValue(row.actions, 'onsite_conversion.messaging_conversation_started_7d');
+      extractActionValue(row.actions, 'onsite_conversion.lead_grouped') +
+      extractActionValue(row.actions, 'offsite_conversion.fb_pixel_lead');
+    const messagingConvos = extractFirstActionValue(row.actions, [
+      'onsite_conversion.messaging_conversation_started_7d',
+      'onsite_conversion.total_messaging_connection',
+      'onsite_conversion.messaging_first_reply',
+    ]);
     const linkClicks = extractActionValue(row.actions, 'link_click');
 
     await db.insert(metaDailyStats).values({

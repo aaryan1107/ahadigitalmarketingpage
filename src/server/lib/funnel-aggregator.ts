@@ -106,7 +106,9 @@ export async function rebuildFunnelDaily(since?: string, until?: string): Promis
     const nd = neodoveMap.get(key) || {};
     const ga4 = ga4Map.get(meta.date) || {};
 
-    const leadsCreated = nd.leads_created || 0;
+    const leadsCreated = nd.leads_created > 0
+      ? nd.leads_created
+      : (meta.messaging_conversations > 0 ? meta.messaging_conversations : (meta.leads || 0));
     const leadsHot = nd.leads_hot || 0;
     const leadsConverted = nd.leads_converted || 0;
     const spend = meta.spend || 0;

@@ -25,6 +25,28 @@ function inferSwimlane(campaignName: string, source: string) {
   return 'B';
 }
 
+function getMetaMessagingLeadRows(since: string, until: string) {
+  return sqlite.prepare(`
+    SELECT
+      mds.date,
+      COALESCE(mc.name, mds.campaign_name, mds.campaign_id, 'Meta campaign') as campaign_name,
+      COALESCE(mc.swimlane, 'B') as swimlane,
+      COALESCE(SUM(NULLIF(mds.messaging_conversations, 0)), SUM(mds.leads), 0) as count
+    FROM meta_daily_stats mds
+    LEFT JOIN meta_campaigns mc ON mc.id = mds.campaign_id
+    WHERE mds.level = 'campaign'
+      AND mds.date >= ? AND mds.date <= ?
+    GROUP BY mds.date, COALESCE(mc.name, mds.campaign_name, mds.campaign_id, 'Meta campaign'), COALESCE(mc.swimlane, 'B')
+    HAVING count > 0
+    ORDER BY mds.date DESC
+  `).all(since, until) as Array<{
+    date: string;
+    campaign_name: string;
+    swimlane: string;
+    count: number;
+  }>;
+}
+
 // Website / Streamlit funnel lead ingest.
 // Optional security: set LEAD_INGEST_KEY and send it as x-aha-lead-key.
 leadRoutes.post('/website', async (c) => {
@@ -165,6 +187,12 @@ leadRoutes.get('/pipeline', (c) => {
   `).get(...WEBSITE_LEAD_STAGE_IDS, since, until) as { count: number };
   stages.uncontacted += historicalWebsiteLeads.count || 0;
 
+  if (Object.values(stages).every((count) => count === 0)) {
+    const metaMessagingCount = getMetaMessagingLeadRows(since, until)
+      .reduce((sum, row) => sum + (row.count || 0), 0);
+    stages.uncontacted += metaMessagingCount;
+  }
+
   // Lead velocity
   const velocity = sqlite.prepare(`
     SELECT
@@ -284,9 +312,9 @@ leadRoutes.get('/', (c) => {
     LEFT JOIN neodove_leads nl ON nl.contact_number = js.contact_number
     ${sessionWhere}
   `).get(...sessionParams) as any).c;
-  const total = totalNeodove + totalWebsiteSessions;
+  let total = totalNeodove + totalWebsiteSessions;
 
-  const leads = sqlite.prepare(`
+  let leads = sqlite.prepare(`
     SELECT id, contact_name, contact_number, creation_date, lead_status, lead_stage,
       lead_tag, assigned_to, campaign_name, source_type, deal_amount,
       call_attempt_count, last_call_date, last_call_status, car_brand, car_name, swimlane
@@ -316,7 +344,34 @@ leadRoutes.get('/', (c) => {
     ${sessionWhere}
     ORDER BY creation_date DESC
     LIMIT ? OFFSET ?
-  `).all(...params, ...sessionParams, pageSize, offset);
+  `).all(...params, ...sessionParams, pageSize, offset) as any[];
+
+  if (total === 0 && !status && !swimlane && !campaign && !assignee) {
+    const metaRows = getMetaMessagingLeadRows(since, until);
+    const syntheticLeads = metaRows.flatMap((row, rowIndex) =>
+      Array.from({ length: row.count || 0 }, (_, index) => ({
+        id: -100000 - rowIndex * 1000 - index,
+        contact_name: 'Meta messaging conversation',
+        contact_number: 'Phone not captured',
+        creation_date: `${row.date}T00:00:00.000Z`,
+        lead_status: 'Meta messaging',
+        lead_stage: 'MESSAGING_CONVERSATION',
+        lead_tag: 'meta-messaging-lead',
+        assigned_to: null,
+        campaign_name: row.campaign_name,
+        source_type: 'meta',
+        deal_amount: null,
+        call_attempt_count: 0,
+        last_call_date: null,
+        last_call_status: null,
+        car_brand: null,
+        car_name: null,
+        swimlane: row.swimlane,
+      }))
+    );
+    total = syntheticLeads.length;
+    leads = syntheticLeads.slice(offset, offset + pageSize);
+  }
   return c.json({
     range: { since, until },
     page,

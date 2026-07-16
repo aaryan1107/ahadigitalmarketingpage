@@ -163,7 +163,7 @@ export default function Overview({ range }: { range: string }) {
 
       {/* Trend Chart */}
       <div className="bg-white rounded-xl border border-gray-200 p-4">
-        <h2 className="text-sm font-semibold text-gray-700 mb-3">Daily Trend</h2>
+        <h2 className="text-sm font-semibold text-gray-700 mb-3">Cumulative Trend</h2>
         <ResponsiveContainer width="100%" height={300}>
           <AreaChart data={trend}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -173,14 +173,14 @@ export default function Overview({ range }: { range: string }) {
             <Tooltip
               contentStyle={{ fontSize: 12 }}
               formatter={(value: number, name: string) => [
-                name === 'spend' ? `₹${formatINR(value)}` : value,
+                name.toLowerCase().includes('spend') ? `₹${formatINR(value)}` : value,
                 name,
               ]}
             />
             <Legend />
-            <Area yAxisId="right" type="monotone" dataKey="leads" stroke="#3b82f6" fill="#dbeafe" name="Leads" />
-            <Area yAxisId="right" type="monotone" dataKey="hot" stroke="#f59e0b" fill="#fef3c7" name="Hot" />
-            <Area yAxisId="right" type="monotone" dataKey="converted" stroke="#10b981" fill="#d1fae5" name="Converted" />
+            <Area yAxisId="right" type="monotone" dataKey="cumulativeLeads" stroke="#3b82f6" fill="#dbeafe" name="Cumulative Leads" />
+            <Area yAxisId="right" type="monotone" dataKey="cumulativeHot" stroke="#f59e0b" fill="#fef3c7" name="Cumulative Hot" />
+            <Area yAxisId="right" type="monotone" dataKey="cumulativeConverted" stroke="#10b981" fill="#d1fae5" name="Cumulative Converted" />
           </AreaChart>
         </ResponsiveContainer>
       </div>

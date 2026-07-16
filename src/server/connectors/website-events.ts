@@ -8,7 +8,7 @@
  *
  * Tracks two sites independently — each has its own widget/callback campaigns
  * in NeoDove, so click-to-completion funnels must never be mixed across sites:
- *   aha.store     → nexcruise_* NeoDove campaigns
+ *   ahanexcruise.com / aha.store → nexcruise_* NeoDove campaigns
  *   ahacaros.com  → caros_* NeoDove campaigns
  *
  * Known event types (as of 2026-04-05):
@@ -28,6 +28,7 @@ const PAGE_SIZE = 5000;
 
 /** Sites tracked — each maps to its own NeoDove campaigns */
 export const TRACKED_SITES: Record<string, { hostFilter: string; label: string }> = {
+  'ahanexcruise.com': { hostFilter: 'ahanexcruise.com', label: 'ahanexcruise.com' },
   'aha.store': { hostFilter: 'aha.store', label: 'aha.store' },
   'ahacaros.com': { hostFilter: 'ahacaros.com', label: 'ahacaros.com' },
 };

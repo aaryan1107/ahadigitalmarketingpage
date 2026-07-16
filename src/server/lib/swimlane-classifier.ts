@@ -83,7 +83,7 @@ export function classifyNeodoveLead(lead: LeadInput): Swimlane | null {
     return contactName === 'AHA 3D INNOVATIONS PRIVATE LIMITED' ? 'C' : 'A';
   }
 
-  // nexcruise_* and caros_* — website widget leads (aha.store + ahacaros.com)
+  // nexcruise_* and caros_* — website widget leads (ahanexcruise.com/aha.store + ahacaros.com)
   // MOFU regardless of specific pipeline name or source_type
   if (campaign.startsWith('nexcruise_') || campaign.startsWith('caros_')) return 'B';
 

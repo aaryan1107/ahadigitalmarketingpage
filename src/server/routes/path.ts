@@ -71,8 +71,8 @@ pathRoutes.get('/dropoff', (c) => {
   const swimlane = c.req.query('swimlane') || 'ALL';
   // site scopes website-event click counts and the inferred widget/callback NeoDove completions.
   // Each site has its own widget campaigns in NeoDove — never mix across sites.
-  // Valid values: 'aha.store' | 'ahacaros.com' | 'ALL' (sums both)
-  const site = c.req.query('site') || 'aha.store';
+  // Valid values: 'ahanexcruise.com' | 'aha.store' | 'ahacaros.com' | 'ALL' (sums both)
+  const site = c.req.query('site') || 'ahanexcruise.com';
 
   const { since, until } = getDateRange(rangeParam);
 
@@ -161,13 +161,19 @@ pathRoutes.get('/dropoff', (c) => {
 
   // ── Website events (check_compat, insight_button, connect_aha_dost) ───────
   // Each site is tracked independently — never sum across sites unless site='ALL'.
-  // aha.store → nexcruise_* NeoDove campaigns
+  // ahanexcruise.com / aha.store → nexcruise_* NeoDove campaigns
   // ahacaros.com → caros_* NeoDove campaigns
   const SITE_CAMPAIGN_MAP: Record<string, { widgetComplete: string[]; callbackSubmit: string[] }> = {
+    'ahanexcruise.com': { widgetComplete: ['nexcruise_vehCompatEnquiry'], callbackSubmit: ['nexcruise_reqCallbk'] },
     'aha.store':    { widgetComplete: ['nexcruise_vehCompatEnquiry'], callbackSubmit: ['nexcruise_reqCallbk'] },
     'ahacaros.com': { widgetComplete: ['caros_vehCompatEnquiry'],     callbackSubmit: [] },
   };
-  const sitesToQuery = site === 'ALL' ? Object.keys(SITE_CAMPAIGN_MAP) : [site];
+  const sitesToQuery =
+    site === 'ALL'
+      ? Object.keys(SITE_CAMPAIGN_MAP)
+      : site === 'ahanexcruise.com'
+        ? ['ahanexcruise.com', 'aha.store']
+        : [site];
 
   const webEventStages: Record<string, number | null> = {};
   for (const [eventType, stageId] of Object.entries(WEBSITE_EVENT_TO_STAGE)) {

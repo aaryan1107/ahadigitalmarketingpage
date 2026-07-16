@@ -28,6 +28,8 @@ export function getDateRange(range: string): { since: string; until: string } {
       return { since: formatDate(subDays(now, 30)), until };
     case '90d':
       return { since: formatDate(subDays(now, 90)), until };
+    case 'all':
+      return { since: '2025-01-01', until };
     default: {
       // Custom range: "2026-03-01,2026-03-25"
       const [since, til] = range.split(',');

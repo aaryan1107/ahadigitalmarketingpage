@@ -13,7 +13,7 @@ function buildConfidenceNote(utmSessions: number, exactSessions: number): string
   if (utmSessions > 0) {
     return `UTM session tracking is live — ${utmSessions} session(s) captured with campaign attribution. Exact per-session attribution populates once a visitor submits their phone number in the widget.`;
   }
-  return 'Meta and NeoDove joined at swimlane level. UTM tracking snippet is live on aha.store — waiting for first UTM-tagged Meta ad click to arrive. Exact per-session attribution will be available once sessions accumulate.';
+  return 'Meta and NeoDove joined at swimlane level. UTM tracking is live on ahanexcruise.com — waiting for first UTM-tagged Meta ad click to arrive. Exact per-session attribution will be available once sessions accumulate.';
 }
 
 /**

@@ -272,7 +272,7 @@ export default function Attribution({ range }: { range: string }) {
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
           {swimlanes.every((sw: any) => !sw.exactCoverage || sw.exactCoverage.totalSessions === 0) ? (
             <div className="px-4 py-4 text-sm text-gray-500">
-              No UTM-attributed web sessions yet — tracking snippet is live on aha.store.
+              No UTM-attributed web sessions yet — tracking is live on ahanexcruise.com.
               This table populates once a visitor arrives via a UTM-tagged Meta ad link and
               submits their phone number (fires{' '}
               <code className="bg-gray-100 px-1 rounded">web.callback_form_completion</code> or any

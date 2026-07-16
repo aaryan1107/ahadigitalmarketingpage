@@ -5,6 +5,13 @@ import { NEODOVE_FLOOR_SQL } from '../lib/analysis-config.js';
 
 export const leadRoutes = new Hono();
 
+const WEBSITE_LEAD_STAGE_IDS = [
+  'web.callback_form_completion',
+  'web.billing_details_clicked',
+  'web.purchase_wizard_completion_bank',
+  'web.purchase_wizard_completion_razorpay',
+];
+
 function clean(value: unknown) {
   return String(value ?? '').trim();
 }
@@ -146,6 +153,18 @@ leadRoutes.get('/pipeline', (c) => {
     if (row.lead_tag === 'hot-lead' || stage === 'hot lead') stages.hot += row.count;
   }
 
+  const historicalWebsiteLeads = sqlite.prepare(`
+    SELECT COUNT(*) as count
+    FROM journey_sessions js
+    LEFT JOIN neodove_leads nl ON nl.contact_number = js.contact_number
+    WHERE nl.id IS NULL
+      AND js.contact_number IS NOT NULL
+      AND js.contact_number != ''
+      AND js.exit_stage_id IN (${WEBSITE_LEAD_STAGE_IDS.map(() => '?').join(', ')})
+      AND substr(js.started_at, 1, 10) >= ? AND substr(js.started_at, 1, 10) <= ?
+  `).get(...WEBSITE_LEAD_STAGE_IDS, since, until) as { count: number };
+  stages.uncontacted += historicalWebsiteLeads.count || 0;
+
   // Lead velocity
   const velocity = sqlite.prepare(`
     SELECT
@@ -222,27 +241,50 @@ leadRoutes.get('/', (c) => {
     'substr(creation_date, 1, 10) <= ?',
   ];
   const params: Array<string | number> = [since, until];
+  const sessionClauses = [
+    'nl.id IS NULL',
+    'js.contact_number IS NOT NULL',
+    "js.contact_number != ''",
+    `js.exit_stage_id IN (${WEBSITE_LEAD_STAGE_IDS.map(() => '?').join(', ')})`,
+    'substr(js.started_at, 1, 10) >= ?',
+    'substr(js.started_at, 1, 10) <= ?',
+  ];
+  const sessionParams: Array<string | number> = [...WEBSITE_LEAD_STAGE_IDS, since, until];
 
   if (status) {
     clauses.push('lead_status = ?');
     params.push(status);
+    sessionClauses.push(status === 'Website lead' ? '1 = 1' : '1 = 0');
   }
   if (swimlane) {
     clauses.push('swimlane = ?');
     params.push(swimlane);
+    sessionClauses.push('COALESCE(js.swimlane, ?) = ?');
+    sessionParams.push(swimlane, swimlane);
   }
   if (campaign) {
     clauses.push('campaign_name LIKE ?');
     params.push(`%${campaign}%`);
+    sessionClauses.push("COALESCE(js.utm_campaign, js.campaign_id, 'ahanexcruise.com') LIKE ?");
+    sessionParams.push(`%${campaign}%`);
   }
   if (assignee) {
     clauses.push('assigned_to LIKE ?');
     params.push(`%${assignee}%`);
+    sessionClauses.push('1 = 0');
   }
 
   const where = `WHERE ${clauses.join(' AND ')}`;
+  const sessionWhere = `WHERE ${sessionClauses.join(' AND ')}`;
 
-  const total = (sqlite.prepare(`SELECT COUNT(*) as c FROM neodove_leads ${where}`).get(...params) as any).c;
+  const totalNeodove = (sqlite.prepare(`SELECT COUNT(*) as c FROM neodove_leads ${where}`).get(...params) as any).c;
+  const totalWebsiteSessions = (sqlite.prepare(`
+    SELECT COUNT(*) as c
+    FROM journey_sessions js
+    LEFT JOIN neodove_leads nl ON nl.contact_number = js.contact_number
+    ${sessionWhere}
+  `).get(...sessionParams) as any).c;
+  const total = totalNeodove + totalWebsiteSessions;
 
   const leads = sqlite.prepare(`
     SELECT id, contact_name, contact_number, creation_date, lead_status, lead_stage,
@@ -250,9 +292,31 @@ leadRoutes.get('/', (c) => {
       call_attempt_count, last_call_date, last_call_status, car_brand, car_name, swimlane
     FROM neodove_leads
     ${where}
+    UNION ALL
+    SELECT
+      -js.id as id,
+      NULL as contact_name,
+      js.contact_number,
+      js.started_at as creation_date,
+      'Website lead' as lead_status,
+      js.exit_stage_id as lead_stage,
+      'website-lead' as lead_tag,
+      NULL as assigned_to,
+      COALESCE(js.utm_campaign, js.campaign_id, 'ahanexcruise.com') as campaign_name,
+      'website' as source_type,
+      0 as deal_amount,
+      0 as call_attempt_count,
+      NULL as last_call_date,
+      NULL as last_call_status,
+      NULL as car_brand,
+      NULL as car_name,
+      COALESCE(js.swimlane, 'B') as swimlane
+    FROM journey_sessions js
+    LEFT JOIN neodove_leads nl ON nl.contact_number = js.contact_number
+    ${sessionWhere}
     ORDER BY creation_date DESC
     LIMIT ? OFFSET ?
-  `).all(...params, pageSize, offset);
+  `).all(...params, ...sessionParams, pageSize, offset);
   return c.json({
     range: { since, until },
     page,

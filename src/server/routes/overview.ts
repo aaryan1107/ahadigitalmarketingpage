@@ -82,8 +82,8 @@ overviewRoutes.get('/', (c) => {
     ORDER BY swimlane
   `).all(since, until);
 
-  // Daily trend
-  const trend = sqlite.prepare(`
+  // Daily rows plus cumulative fields for the headline trend chart.
+  const dailyTrend = sqlite.prepare(`
     SELECT
       date,
       COALESCE(SUM(spend), 0) as spend,
@@ -96,7 +96,39 @@ overviewRoutes.get('/', (c) => {
     WHERE swimlane = 'ALL' AND date GLOB '${SQL_GLOB_ISO_DATE}' AND date >= ? AND date <= ?
     GROUP BY date
     ORDER BY date
-  `).all(since, until);
+  `).all(since, until) as Array<{
+    date: string;
+    spend: number;
+    impressions: number;
+    clicks: number;
+    leads: number;
+    hot: number;
+    converted: number;
+  }>;
+
+  let cumulativeSpend = 0;
+  let cumulativeImpressions = 0;
+  let cumulativeClicks = 0;
+  let cumulativeLeads = 0;
+  let cumulativeHot = 0;
+  let cumulativeConverted = 0;
+  const trend = dailyTrend.map((row) => {
+    cumulativeSpend += row.spend || 0;
+    cumulativeImpressions += row.impressions || 0;
+    cumulativeClicks += row.clicks || 0;
+    cumulativeLeads += row.leads || 0;
+    cumulativeHot += row.hot || 0;
+    cumulativeConverted += row.converted || 0;
+    return {
+      ...row,
+      cumulativeSpend,
+      cumulativeImpressions,
+      cumulativeClicks,
+      cumulativeLeads,
+      cumulativeHot,
+      cumulativeConverted,
+    };
+  });
 
   // Lead status distribution (for stacked bar)
   const statusDist = sqlite.prepare(`

@@ -23,6 +23,7 @@ const tabs = [
 ];
 
 const presetRanges = [
+  { value: 'all', label: 'All' },
   { value: 'today', label: 'Today' },
   { value: '7d', label: '7D' },
   { value: '30d', label: '30D' },
@@ -126,7 +127,7 @@ function CustomRangePicker({
 
 export default function App() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const range = searchParams.get('range') || '30d';
+  const range = searchParams.get('range') || 'all';
 
   const setRange = (value: string) => {
     const nextParams = new URLSearchParams(searchParams);

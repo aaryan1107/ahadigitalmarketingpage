@@ -5,6 +5,137 @@ import crypto from 'node:crypto';
 
 export const trackRoutes = new Hono();
 
+const LEAD_EVENT_IDS = new Set([
+  'web.callback_form_completion',
+  'web.billing_details_clicked',
+  'web.purchase_wizard_completion_bank',
+  'web.purchase_wizard_completion_razorpay',
+]);
+
+function clean(value: unknown) {
+  return String(value ?? '').trim();
+}
+
+function inferWebsiteLeadCampaign(eventId: string, utmCampaign?: string | null) {
+  if (utmCampaign) return utmCampaign;
+  if (eventId === 'web.callback_form_completion') return 'ahanexcruise_callback';
+  if (eventId === 'web.billing_details_clicked') return 'ahanexcruise_billing';
+  if (eventId === 'web.purchase_wizard_completion_razorpay') return 'ahanexcruise_checkout_razorpay';
+  return 'ahanexcruise_checkout_handoff';
+}
+
+function inferWebsiteLeadStage(eventId: string) {
+  if (eventId === 'web.purchase_wizard_completion_razorpay') return 'CONVERTED';
+  if (eventId === 'web.purchase_wizard_completion_bank') return 'OPEN';
+  return 'OPEN';
+}
+
+function upsertWebsiteLeadFromTrackEvent(input: {
+  eventId: string;
+  contactNumber?: string | null;
+  campaignId?: string | null;
+  campaignName?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmContent?: string | null;
+  resolvedSwimlane?: string | null;
+  properties: Record<string, unknown>;
+  now: string;
+}) {
+  if (!LEAD_EVENT_IDS.has(input.eventId)) return;
+  const contactNumber = clean(input.contactNumber || input.properties.phone);
+  if (!contactNumber) return;
+
+  const contactName = clean(input.properties.name || input.properties.full_name || input.properties.fullName);
+  const email = clean(input.properties.email);
+  const campaignName = inferWebsiteLeadCampaign(input.eventId, clean(input.utmCampaign || input.campaignName));
+  const sourceName = clean(input.utmSource) || 'ahanexcruise.com';
+  const leadStage = inferWebsiteLeadStage(input.eventId);
+  const leadStatus = leadStage === 'CONVERTED' ? 'Converted' : 'Uncontacted';
+  const carBrand = clean(input.properties.brand);
+  const carName = clean(input.properties.model);
+  const variantYear = clean(input.properties.year);
+  const dealAmount = Number(input.properties.amount || input.properties.order_total || 0) || null;
+  const remarks = JSON.stringify({
+    source: 'ahanexcruise.com',
+    eventId: input.eventId,
+    plan: clean(input.properties.plan),
+    controller: clean(input.properties.controller),
+    installation: clean(input.properties.installation),
+    reason: clean(input.properties.reason),
+    city: clean(input.properties.city),
+    address: clean(input.properties.address),
+    state: clean(input.properties.state),
+    pincode: clean(input.properties.pincode),
+    fuel: clean(input.properties.fuel),
+    transmission: clean(input.properties.transmission),
+    attribution: {
+      campaignId: input.campaignId,
+      campaignName: input.campaignName,
+      utmSource: input.utmSource,
+      utmMedium: input.utmMedium,
+      utmCampaign: input.utmCampaign,
+      utmContent: input.utmContent,
+      adsetId: input.properties.adset_id,
+      adsetName: input.properties.adset_name,
+      adId: input.properties.ad_id,
+      adName: input.properties.ad_name,
+      fbclid: input.properties.fbclid,
+      gclid: input.properties.gclid,
+    },
+  });
+
+  sqlite.prepare(`
+    INSERT INTO neodove_leads (
+      contact_name, contact_number, contact_email, creation_date,
+      lead_status, lead_stage, lead_tag, campaign_name, source_type, source_name,
+      call_attempt_count, dispose_remarks, deal_amount, car_brand, car_name,
+      car_variant, swimlane, created_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, 'website-lead', ?, 'website', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(contact_number) DO UPDATE SET
+      contact_name = COALESCE(excluded.contact_name, neodove_leads.contact_name),
+      contact_email = COALESCE(excluded.contact_email, neodove_leads.contact_email),
+      lead_status = CASE
+        WHEN neodove_leads.lead_stage = 'CONVERTED' THEN neodove_leads.lead_status
+        ELSE excluded.lead_status
+      END,
+      lead_stage = CASE
+        WHEN neodove_leads.lead_stage = 'CONVERTED' THEN neodove_leads.lead_stage
+        ELSE excluded.lead_stage
+      END,
+      lead_tag = excluded.lead_tag,
+      campaign_name = excluded.campaign_name,
+      source_type = excluded.source_type,
+      source_name = excluded.source_name,
+      dispose_remarks = excluded.dispose_remarks,
+      deal_amount = COALESCE(excluded.deal_amount, neodove_leads.deal_amount),
+      car_brand = COALESCE(excluded.car_brand, neodove_leads.car_brand),
+      car_name = COALESCE(excluded.car_name, neodove_leads.car_name),
+      car_variant = COALESCE(excluded.car_variant, neodove_leads.car_variant),
+      swimlane = COALESCE(excluded.swimlane, neodove_leads.swimlane),
+      updated_at = excluded.updated_at
+  `).run(
+    contactName || null,
+    contactNumber,
+    email || null,
+    input.now,
+    leadStatus,
+    leadStage,
+    campaignName,
+    sourceName,
+    remarks,
+    dealAmount,
+    carBrand || null,
+    carName || null,
+    variantYear || null,
+    input.resolvedSwimlane || 'B',
+    input.now,
+    input.now
+  );
+}
+
 /**
  * POST /api/track/event
  *
@@ -240,6 +371,20 @@ trackRoutes.post('/event', async (c) => {
         sessionId
       );
   }
+
+  upsertWebsiteLeadFromTrackEvent({
+    eventId,
+    contactNumber: typeof contactNumber === 'string' ? contactNumber : null,
+    campaignId: typeof campaignId === 'string' ? campaignId : null,
+    campaignName: typeof campaignName === 'string' ? campaignName : null,
+    utmSource: typeof utmSource === 'string' ? utmSource : null,
+    utmMedium: typeof utmMedium === 'string' ? utmMedium : null,
+    utmCampaign: typeof utmCampaign === 'string' ? utmCampaign : null,
+    utmContent: typeof utmContent === 'string' ? utmContent : null,
+    resolvedSwimlane,
+    properties: mergedProperties,
+    now,
+  });
 
   return c.json({ ok: true, sessionId });
 });

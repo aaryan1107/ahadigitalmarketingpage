@@ -19,6 +19,7 @@ export const trackRoutes = new Hono();
  *   sessionId      - client-generated or previously returned UUID (optional)
  *   pathType       - acquisition journey type (optional)
  *   pagePath       - URL path of the page where the event occurred (optional)
+ *   pageUrl        - full URL where the event occurred (optional)
  *   stepId         - step identifier within a multi-step widget/form (optional)
  *   campaignId     - Meta campaign ID if attributable (optional)
  *   campaignName   - denormalized campaign name (optional)
@@ -33,12 +34,18 @@ const TRACKER_SNIPPET = (apiKey: string) => `(function(){
   var AHA_TRACK_URL = 'https://ahadigitalmarketingpage.onrender.com/api/track/event';
   var AHA_TRACK_KEY = '${apiKey}';
   var SESSION_KEY = 'aha_sid';
+  var ATTRIBUTION_KEY = 'aha_attribution';
   function getSession(){var s=sessionStorage.getItem(SESSION_KEY);if(!s){s=([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,function(c){return(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)});sessionStorage.setItem(SESSION_KEY,s);}return s;}
-  function getUTM(){var p=new URLSearchParams(location.search);return{utmSource:p.get('utm_source')||undefined,utmMedium:p.get('utm_medium')||undefined,utmCampaign:p.get('utm_campaign')||undefined,utmContent:p.get('utm_content')||undefined};}
+  function clean(o){var out={};Object.keys(o||{}).forEach(function(k){if(o[k]!==undefined&&o[k]!==null&&o[k]!=='')out[k]=o[k];});return out;}
+  function getStored(){try{return JSON.parse(sessionStorage.getItem(ATTRIBUTION_KEY)||'{}')||{};}catch(e){return {};}}
+  function setStored(v){try{sessionStorage.setItem(ATTRIBUTION_KEY,JSON.stringify(v));}catch(e){}}
+  function getUTM(){var p=new URLSearchParams(location.search);var now=new Date().toISOString();var current=clean({utmSource:p.get('utm_source'),utmMedium:p.get('utm_medium'),utmCampaign:p.get('utm_campaign'),utmContent:p.get('utm_content'),utmTerm:p.get('utm_term'),utmId:p.get('utm_id'),campaignId:p.get('campaign_id')||p.get('utm_id'),campaignName:p.get('campaign_name'),adsetId:p.get('adset_id'),adsetName:p.get('adset_name'),adId:p.get('ad_id'),adName:p.get('ad_name'),fbclid:p.get('fbclid'),gclid:p.get('gclid'),landingPage:location.href,referrer:document.referrer,firstSeenAt:now});var stored=getStored();var has=!!(current.utmSource||current.utmMedium||current.utmCampaign||current.campaignId||current.campaignName||current.fbclid||current.gclid);var merged=has?clean(Object.assign({},stored,current,{firstSeenAt:stored.firstSeenAt||current.firstSeenAt,landingPage:stored.landingPage||current.landingPage,referrer:stored.referrer||current.referrer})):stored;if(has)setStored(merged);return merged;}
   window.ahaTrack=function(eventId,extra){
-    var payload=Object.assign({eventId:eventId,sessionId:getSession(),pagePath:location.pathname},getUTM(),extra||{});
+    var attribution=getUTM();var missing=['utmSource','utmMedium','utmCampaign'].filter(function(k){return !attribution[k];});
+    var payload=Object.assign({eventId:eventId,sessionId:getSession(),pagePath:location.pathname,pageUrl:location.href,utmPresent:missing.length===0,missingUtmFields:missing.join(',')},attribution,extra||{});
     fetch(AHA_TRACK_URL,{method:'POST',headers:{'Content-Type':'application/json','x-aha-track-key':AHA_TRACK_KEY},body:JSON.stringify(payload),keepalive:true});
   };
+  window.ahaTrack('web.session',{pathType:'website_widget',stepId:'LandingPageViewed'});
 })();`;
 
 trackRoutes.get('/snippet.js', (c) => {
@@ -69,6 +76,8 @@ trackRoutes.post('/event', async (c) => {
     sessionId: providedSessionId,
     pathType,
     pagePath,
+    pageUrl,
+    landingPage,
     stepId,
     campaignId,
     campaignName,
@@ -77,9 +86,19 @@ trackRoutes.post('/event', async (c) => {
     utmMedium,
     utmCampaign,
     utmContent,
+    utmTerm,
+    utmId,
+    adsetId,
+    adsetName,
+    adId,
+    adName,
+    fbclid,
+    gclid,
+    utmPresent,
+    missingUtmFields,
     contactNumber,
     properties,
-  } = body as Record<string, string | null | undefined | Record<string, unknown>>;
+  } = body as Record<string, string | boolean | null | undefined | Record<string, unknown>>;
 
   if (!eventId || typeof eventId !== 'string') {
     return c.json({ error: 'eventId is required' }, 400);
@@ -111,6 +130,25 @@ trackRoutes.post('/event', async (c) => {
     return row?.swimlane ?? null;
   })();
 
+  const attributionProperties = {
+    page_url: typeof pageUrl === 'string' ? pageUrl : null,
+    landing_page: typeof landingPage === 'string' ? landingPage : null,
+    utm_term: typeof utmTerm === 'string' ? utmTerm : null,
+    utm_id: typeof utmId === 'string' ? utmId : null,
+    adset_id: typeof adsetId === 'string' ? adsetId : null,
+    adset_name: typeof adsetName === 'string' ? adsetName : null,
+    ad_id: typeof adId === 'string' ? adId : null,
+    ad_name: typeof adName === 'string' ? adName : null,
+    fbclid: typeof fbclid === 'string' ? fbclid : null,
+    gclid: typeof gclid === 'string' ? gclid : null,
+    utm_present: typeof utmPresent === 'boolean' ? utmPresent : null,
+    missing_utm_fields: typeof missingUtmFields === 'string' ? missingUtmFields : null,
+  };
+  const mergedProperties = {
+    ...attributionProperties,
+    ...(properties && typeof properties === 'object' ? properties : {}),
+  };
+
   // Insert path event
   sqlite
     .prepare(
@@ -131,7 +169,7 @@ trackRoutes.post('/event', async (c) => {
       now,
       typeof pagePath === 'string' ? pagePath : null,
       typeof stepId === 'string' ? stepId : null,
-      properties && typeof properties === 'object' ? JSON.stringify(properties) : null,
+      JSON.stringify(mergedProperties),
       now
     );
 
@@ -153,7 +191,13 @@ trackRoutes.post('/event', async (c) => {
         sessionId,
         typeof pathType === 'string' ? pathType : null,
         typeof utmSource === 'string' ? utmSource : null,
-        typeof pagePath === 'string' ? pagePath : null,
+        typeof landingPage === 'string'
+          ? landingPage
+          : typeof pageUrl === 'string'
+            ? pageUrl
+            : typeof pagePath === 'string'
+              ? pagePath
+              : null,
         eventId,
         typeof campaignId === 'string' ? campaignId : null,
         resolvedSwimlane,
@@ -167,14 +211,34 @@ trackRoutes.post('/event', async (c) => {
         now
       );
   } else {
-    // Update exit stage; also fill swimlane if it was not resolved on first touch
+    // Update exit stage; backfill attribution/contact fields that may arrive
+    // after the initial web.session event.
     sqlite
       .prepare(
         `UPDATE journey_sessions
-         SET last_seen_at = ?, exit_stage_id = ?, swimlane = COALESCE(swimlane, ?)
+         SET last_seen_at = ?,
+             exit_stage_id = ?,
+             swimlane = COALESCE(swimlane, ?),
+             contact_number = COALESCE(contact_number, ?),
+             campaign_id = COALESCE(campaign_id, ?),
+             utm_source = COALESCE(utm_source, ?),
+             utm_medium = COALESCE(utm_medium, ?),
+             utm_campaign = COALESCE(utm_campaign, ?),
+             utm_content = COALESCE(utm_content, ?)
          WHERE session_id = ?`
       )
-      .run(now, eventId, resolvedSwimlane, sessionId);
+      .run(
+        now,
+        eventId,
+        resolvedSwimlane,
+        typeof contactNumber === 'string' ? contactNumber : null,
+        typeof campaignId === 'string' ? campaignId : null,
+        typeof utmSource === 'string' ? utmSource : null,
+        typeof utmMedium === 'string' ? utmMedium : null,
+        typeof utmCampaign === 'string' ? utmCampaign : null,
+        typeof utmContent === 'string' ? utmContent : null,
+        sessionId
+      );
   }
 
   return c.json({ ok: true, sessionId });

@@ -6,13 +6,10 @@ import { runNeodoveReconciliation } from '../lib/neodove-sync.js';
 
 export const adminRoutes = new Hono();
 
-// Trigger Meta data refresh
-adminRoutes.post('/refresh/meta', async (c) => {
+async function runMetaRefresh(c: any, body: { since?: string; until?: string } = {}) {
   try {
-    const body: { since?: string; until?: string } = await c.req.json<{ since?: string; until?: string }>().catch(() => ({}));
-    const since = body.since;
-    const until = body.until;
-
+    const since = body.since || c.req.query('since');
+    const until = body.until || c.req.query('until');
     const result = await runMetaSync({ trigger: 'manual', since, until });
 
     return c.json({ success: true, ...result });
@@ -20,7 +17,26 @@ adminRoutes.post('/refresh/meta', async (c) => {
     const message = err instanceof Error ? err.message : String(err);
     return c.json({ success: false, error: message }, 500);
   }
+}
+
+async function runFunnelRefresh(c: any) {
+  try {
+    const count = await rebuildFunnelDaily();
+    return c.json({ success: true, rows: count });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return c.json({ success: false, error: message }, 500);
+  }
+}
+
+// Trigger Meta data refresh
+adminRoutes.post('/refresh/meta', async (c) => {
+  const body: { since?: string; until?: string } = await c.req.json<{ since?: string; until?: string }>().catch(() => ({}));
+  return runMetaRefresh(c, body);
 });
+
+// Browser-friendly manual refresh: /api/admin/refresh/meta?since=2026-06-01&until=2026-07-16
+adminRoutes.get('/refresh/meta', (c) => runMetaRefresh(c));
 
 // Import NeoDove CSV
 adminRoutes.post('/import/neodove', async (c) => {
@@ -39,14 +55,16 @@ adminRoutes.post('/import/neodove', async (c) => {
 });
 
 // Rebuild funnel aggregation
-adminRoutes.post('/refresh/funnel', async (c) => {
-  try {
-    const count = await rebuildFunnelDaily();
-    return c.json({ success: true, rows: count });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return c.json({ success: false, error: message }, 500);
-  }
+adminRoutes.post('/refresh/funnel', (c) => runFunnelRefresh(c));
+adminRoutes.get('/refresh/funnel', (c) => runFunnelRefresh(c));
+
+// Browser-friendly full dashboard refresh for Render:
+// /api/admin/refresh/all?since=2026-06-01&until=2026-07-16
+adminRoutes.get('/refresh/all', async (c) => {
+  const metaResponse = await runMetaRefresh(c);
+  if (metaResponse.status >= 400) return metaResponse;
+  const funnelRows = await rebuildFunnelDaily();
+  return c.json({ success: true, message: 'Meta sync and funnel rebuild completed', funnelRows });
 });
 
 // DB stats

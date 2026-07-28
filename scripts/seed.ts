@@ -9,7 +9,18 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = path.resolve(__dirname, '../data/dashboard.db');
+
+// Keep the seed target in sync with src/server/db/connection.ts so seeding on a
+// host writes to the same (optionally persistent-disk) DB the server reads.
+function resolveDbPath(): string {
+  const explicit = process.env.DASHBOARD_DB_PATH?.trim();
+  if (explicit) return path.resolve(explicit);
+  const dir = process.env.DATA_DIR?.trim();
+  if (dir) return path.resolve(dir, 'dashboard.db');
+  return path.resolve(__dirname, '../data/dashboard.db');
+}
+
+const dbPath = resolveDbPath();
 
 // Ensure data directory exists
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });

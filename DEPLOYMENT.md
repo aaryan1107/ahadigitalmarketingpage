@@ -64,6 +64,48 @@ META_SYNC_ENABLED=1
 
 Set `CLOUDFLARED_TUNNEL_AUTOSTART=1` only for the old local tunnel workflow. Hosted production disables local tunnel autostart by default.
 
+## Persistent database (IMPORTANT on Render / any ephemeral host)
+
+The dashboard stores everything in a single SQLite file. By default it lives at
+the repo-local `data/dashboard.db`, which on Render (and similar hosts) sits on
+**ephemeral container storage** — it is wiped on every deploy and restart. That
+is why a fresh Render deploy shows no site data, and why data collected after
+deploy disappears again on the next deploy.
+
+To make data durable, attach a persistent disk and point the DB at it:
+
+1. In the Render service, add a **Disk** (e.g. mount path `/var/data`).
+2. Set one of these env vars so the server and seed script use that disk:
+
+   ```env
+   DASHBOARD_DB_PATH=/var/data/dashboard.db   # absolute file path (takes priority)
+   # or
+   DATA_DIR=/var/data                         # directory; file becomes dashboard.db
+   ```
+
+The server logs the resolved path on boot (`[db] using SQLite at ...`) — check
+the logs to confirm it is on the persistent disk.
+
+### Migrating the historical data from the old instance
+
+The historical site data (path_events, journey_sessions, website_events_daily,
+Meta/NeoDove/GA4 tables) lives only in the old backend's `dashboard.db`
+(`dashboard.ahaautomotive.in`). Endpoint changes cannot recreate it — the file
+must be copied onto the new persistent disk:
+
+1. On the old host, stop writes briefly and copy the DB. WAL mode means you must
+   also capture the sidecar files, or checkpoint first:
+
+   ```bash
+   sqlite3 data/dashboard.db "PRAGMA wal_checkpoint(TRUNCATE);"
+   # then copy data/dashboard.db (the -wal / -shm files are now empty)
+   ```
+
+2. Place that file on the Render disk at the path from `DASHBOARD_DB_PATH`
+   (e.g. `/var/data/dashboard.db`) — via a Render Shell upload, an object-store
+   download in a one-off job, or a build step that fetches it.
+3. Redeploy. The dashboard now reads the migrated data, and new events persist.
+
 ## Health check
 
 After deploy:
